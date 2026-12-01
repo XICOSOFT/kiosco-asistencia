@@ -523,10 +523,15 @@
           </table>
         </div>
 
-        <div class="bg-white p-4 rounded-xl shadow border">
-          <h3 class="font-bold text-sm text-gray-800 mb-3 flex items-center gap-2"><i data-lucide="map-pin" class="w-4 h-4 text-green-600"></i> Sucursales / Obras y Geocercas GPS</h3>
+        <!-- TARJETA SUCURSALES / GEOCERCAS CON EDICIÓN DIRECTA -->
+        <div id="card-sucursales" class="bg-white p-4 rounded-xl shadow border">
+          <div class="flex items-center justify-between mb-3 gap-2">
+            <h3 class="font-bold text-sm text-gray-800 flex items-center gap-2"><i data-lucide="map-pin" class="w-4 h-4 text-green-600"></i> Sucursales / Obras y Geocercas GPS</h3>
+            <span id="cfg-suc-edit-badge" class="hidden text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded-full">✏️ Editando</span>
+          </div>
+          <input type="hidden" id="cfg-suc-original">
           <div class="grid grid-cols-2 gap-2 mb-2 text-xs">
-            <input type="text" id="cfg-suc-nombre" placeholder="Nombre (Ej. Obra Norte)" class="border p-2 rounded font-bold">
+            <input type="text" id="cfg-suc-nombre" placeholder="Nombre (Ej. Obra Norte)" class="border p-2 rounded font-bold uppercase">
             <input type="number" id="cfg-suc-radio" placeholder="Radio Mts (Ej. 150)" value="150" class="border p-2 rounded">
           </div>
           <div class="grid grid-cols-2 gap-2 mb-2 text-xs">
@@ -535,11 +540,19 @@
           </div>
           <div class="flex gap-2 mb-4">
             <button onclick="capturarGpsActualSucursal()" class="flex-1 bg-gray-200 text-gray-800 py-2 rounded font-bold text-xs hover:bg-gray-300">📍 Usar mi GPS actual</button>
-            <button onclick="guardarSucursal()" class="flex-1 bg-green-600 text-white py-2 rounded font-bold text-xs hover:bg-green-700">Guardar Geocerca</button>
+            <button id="btn-guardar-suc" onclick="guardarSucursal()" class="flex-1 bg-green-600 text-white py-2 rounded font-bold text-xs hover:bg-green-700">Guardar Geocerca</button>
+            <button id="btn-cancelar-suc" onclick="cancelarEdicionSucursal()" class="hidden px-3 bg-gray-100 text-gray-700 border border-gray-300 py-2 rounded font-bold text-xs hover:bg-gray-200">Cancelar</button>
           </div>
 
           <table class="w-full text-xs border-collapse">
-            <thead><tr class="bg-gray-100"><th class="p-2">Sucursal / Obra</th><th class="p-2">Coordenadas</th><th class="p-2">Radio</th></tr></thead>
+            <thead>
+              <tr class="bg-gray-100">
+                <th class="p-2 text-left">Sucursal / Obra</th>
+                <th class="p-2 text-left">Coordenadas</th>
+                <th class="p-2 text-left">Radio</th>
+                <th class="p-2 text-right">Acción</th>
+              </tr>
+            </thead>
             <tbody id="table-sucursales"></tbody>
           </table>
         </div>
@@ -641,7 +654,7 @@
       <input type="hidden" id="edit-emp-id">
       
       <label class="text-xs font-bold text-gray-600">Nombre Completo *</label>
-      <input type="text" id="new-emp-nombre" placeholder="Ej. Juan Pérez López" class="w-full border p-2 mb-2.5 rounded mt-0.5 text-sm">
+      <input type="text" id="new-emp-nombre" placeholder="Ej. Juan Pérez López" class="w-full border p-2 mb-2.5 rounded mt-0.5 text-sm uppercase">
       
       <div class="grid grid-cols-2 gap-2 mb-2.5">
         <div>
@@ -654,8 +667,11 @@
         </div>
       </div>
 
-      <label class="text-xs font-bold text-gray-600">Sucursal / Obra Asignada</label>
-      <input type="text" id="new-emp-sucursal" list="lista-sucursales" placeholder="Ej. Matriz / Obra Norte" class="w-full border p-2 mb-2.5 rounded mt-0.5 text-sm">
+      <!-- DROPDOWN DE SUCURSALES / GEOCERCAS REGISTRADAS -->
+      <label class="text-xs font-bold text-gray-600">Sucursal / Obra Asignada *</label>
+      <select id="new-emp-sucursal" class="w-full border p-2 mb-2.5 rounded mt-0.5 text-sm bg-white font-semibold">
+        <option value="Matriz">Matriz</option>
+      </select>
       <datalist id="lista-sucursales"><option value="Matriz"></option></datalist>
 
       <div class="grid grid-cols-2 gap-2 mb-4">
@@ -980,6 +996,6 @@
   </div>
 
   <div id="toast-container" class="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2"></div>
-  <script src="app.js?v=2027.12"></script>
+  <script src="app.js?v=2027.13"></script>
 </body>
 </html>
