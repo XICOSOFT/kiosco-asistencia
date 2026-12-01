@@ -36,6 +36,7 @@ let currentReportData = [];
 let currentAnalyticsData = [];
 let chartInstances = { dist: null, tend: null, suc: null, top: null };
 let currentEmpleadosData = [];
+let currentSucursalesCatalogo = [];
 let currentEmpresasList = [];
 let currentUsuariosList = [];
 let currentLat = null, currentLng = null, base64Photo = null;
@@ -508,7 +509,9 @@ async function loginAdmin() {
         showView('view-dashboard');
         switchRHTab('prenomina');
         if (puede('gestionar_empleados')) loadEmpleados();
-        if (puede('gestionar_turnos') || puede('config_legal')) loadTurnosYSucursales();
+        if (puede('gestionar_turnos') || puede('config_legal') || puede('gestionar_sucursales') || puede('gestionar_empleados')) {
+          loadTurnosYSucursales();
+        }
       }
     } else showToast(res.message, 'error');
   } catch (e) { showToast('Servidor inaccesible', 'error'); } 
@@ -550,10 +553,12 @@ function logoutAdmin() {
   currentEmpresa = null; 
   currentReportData = []; 
   currentAnalyticsData = [];
+  currentSucursalesCatalogo = [];
   currentUser = null;
   currentUsuariosList = [];
   currentLayoutsData = {};
   currentMuestraLayoutData = null;
+  cancelarEdicionSucursal();
   showView('view-menu'); 
 }
 
@@ -653,7 +658,6 @@ function renderAnalyticsCharts() {
     return (sucFiltro === 'TODAS') || ((r.sucursal || 'Matriz') === sucFiltro);
   });
 
-  // Actualizar encabezados del reporte
   document.getElementById('ana-report-title').innerText = `${currentEmpresa.nombre} — Indicadores de Incidencias de Nómina`;
   document.getElementById('ana-report-subtitle').innerText = `Periodo: ${s} al ${e}  |  Centro de Trabajo: ${sucFiltro === 'TODAS' ? 'Todas las Obras / Sucursales' : sucFiltro}  |  Total Jornadas Evaluadas: ${filtrados.length}`;
 
@@ -671,21 +675,18 @@ function renderAnalyticsCharts() {
     else if (cat === 'IMSS') cImss++;
     else cPermisoFestivo++;
 
-    // Agrupación por Fecha
     if (!porFecha[r.fecha]) porFecha[r.fecha] = { puntual: 0, retardo: 0, falta: 0, permiso: 0 };
     if (cat === 'PUNTUAL') porFecha[r.fecha].puntual++;
     else if (cat === 'RETARDO') porFecha[r.fecha].retardo++;
     else if (cat === 'FALTA') porFecha[r.fecha].falta++;
     else porFecha[r.fecha].permiso++;
 
-    // Agrupación por Sucursal
     const sucName = r.sucursal || 'Matriz';
     if (!porSucursal[sucName]) porSucursal[sucName] = { faltas: 0, retardos: 0, permisos: 0 };
     if (cat === 'FALTA') porSucursal[sucName].faltas++;
     if (cat === 'RETARDO') porSucursal[sucName].retardos++;
     if (cat === 'VACACIONES' || cat === 'IMSS' || cat === 'PERMISO') porSucursal[sucName].permisos++;
 
-    // Agrupación por Empleado (Faltas + Retardos)
     if (cat === 'FALTA' || cat === 'RETARDO') {
       if (!porEmpleado[r.empleado]) porEmpleado[r.empleado] = { faltas: 0, retardos: 0, total: 0 };
       if (cat === 'FALTA') porEmpleado[r.empleado].faltas++;
@@ -694,7 +695,6 @@ function renderAnalyticsCharts() {
     }
   });
 
-  // Actualizar Tarjetas KPI
   document.getElementById('ana-kpi-puntual').innerText = cPuntual;
   document.getElementById('ana-kpi-retardos').innerText = cRetardo;
   document.getElementById('ana-kpi-faltas').innerText = cFalta;
@@ -706,12 +706,10 @@ function renderAnalyticsCharts() {
   const tasa = jornadasLaborables > 0 ? Math.round(((cPuntual + cRetardo) / jornadasLaborables) * 100) : 100;
   document.getElementById('ana-tasa-cumplimiento').innerText = `${tasa}%`;
 
-  // Destruir instancias previas
   Object.keys(chartInstances).forEach(k => {
     if (chartInstances[k]) { chartInstances[k].destroy(); chartInstances[k] = null; }
   });
 
-  // 1. GRÁFICO DE DONA: Distribución según enfoque seleccionado
   let donutLabels = [], donutData = [], donutColors = [];
   if (enfoque === 'SOLO_INCIDENCIAS') {
     donutLabels = ['Retardos', 'Faltas Injustif.', 'Vacaciones', 'Incapacidad IMSS', 'Permisos / Festivos'];
@@ -740,7 +738,6 @@ function renderAnalyticsCharts() {
     }
   });
 
-  // 2. GRÁFICO DE TENDENCIA DIARIA
   const fechasOrdenadas = Object.keys(porFecha).sort();
   const datasetsTendencia = [];
   if (enfoque === 'TODOS') {
@@ -763,7 +760,6 @@ function renderAnalyticsCharts() {
     }
   });
 
-  // 3. GRÁFICO POR SUCURSAL / OBRA
   const sucsLabels = Object.keys(porSucursal);
   chartInstances.suc = new Chart(document.getElementById('chart-sucursales'), {
     type: 'bar',
@@ -783,7 +779,6 @@ function renderAnalyticsCharts() {
     }
   });
 
-  // 4. TOP COLABORADORES CON MAYOR ÍNDICE DE INCIDENCIAS
   const topOrdenado = Object.entries(porEmpleado)
     .sort((a, b) => b[1].total - a[1].total)
     .slice(0, 8);
@@ -820,7 +815,6 @@ async function exportarAnaliticaPDF() {
   const prevMaxHeight = area.style.maxHeight;
 
   try {
-    // Expandir temporalmente todo el contenedor para capturar los 4 gráficos completos sin corte de scroll
     area.style.overflow = 'visible';
     area.style.height = 'auto';
     area.style.maxHeight = 'none';
@@ -992,6 +986,7 @@ function abrirModalFestivoGlobal() {
     selFestivoSuc.disabled = true;
   } else {
     const sucs = [...new Set([
+      ...currentSucursalesCatalogo.map(s => s.nombre || 'Matriz'),
       ...currentEmpleadosData.map(e => e.sucursal || 'Matriz'),
       ...currentReportData.map(r => r.sucursal || 'Matriz')
     ])].sort();
@@ -1132,14 +1127,54 @@ async function exportarLayoutNomina(formato) {
 }
 
 // ==========================================
-// COLABORADORES: EDICIÓN, RFC/CURP, ACUERDO LFT 2027 Y GAFETES
+// COLABORADORES: EDICIÓN, DROPDOWN SUCURSALES, RFC/CURP Y GAFETES
 // ==========================================
-function actualizarSelectoresSucursales(listaItems) {
+function poblarSelectSucursales(valorSeleccionado = '') {
+  const select = document.getElementById('new-emp-sucursal');
+  if (!select) return;
+
   const sucAsignada = (currentUser && currentUser.sucursalAsignada && currentUser.sucursalAsignada !== 'TODAS')
     ? currentUser.sucursalAsignada
     : null;
 
-  const sucursales = [...new Set(listaItems.map(i => i.sucursal || 'Matriz'))].sort();
+  if (sucAsignada) {
+    select.innerHTML = `<option value="${escapeHtml(sucAsignada)}">${escapeHtml(sucAsignada)}</option>`;
+    select.value = sucAsignada;
+    select.disabled = true;
+    return;
+  }
+
+  select.disabled = false;
+  const nombres = [];
+  (currentSucursalesCatalogo || []).forEach(s => {
+    const nom = String(s.nombre || s.sucursal || '').trim();
+    if (nom && !nombres.includes(nom)) nombres.push(nom);
+  });
+
+  if (nombres.length === 0) nombres.push('Matriz');
+
+  const actual = String(valorSeleccionado || '').trim();
+  if (actual && !nombres.includes(actual)) {
+    nombres.unshift(actual);
+  }
+
+  select.innerHTML = nombres
+    .map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`)
+    .join('');
+
+  select.value = actual || nombres[0];
+}
+
+function actualizarSelectoresSucursales(listaItems = []) {
+  const sucAsignada = (currentUser && currentUser.sucursalAsignada && currentUser.sucursalAsignada !== 'TODAS')
+    ? currentUser.sucursalAsignada
+    : null;
+
+  const sucsGeocercas = (currentSucursalesCatalogo || []).map(s => String(s.nombre || s.sucursal || '').trim()).filter(Boolean);
+  const sucsItems = (listaItems || []).map(i => i.sucursal || 'Matriz').filter(Boolean);
+  const sucursales = [...new Set([...sucsGeocercas, ...sucsItems])].sort();
+  if (sucursales.length === 0) sucursales.push('Matriz');
+
   const selReport = document.getElementById('filter-sucursal-report');
   const selEmp = document.getElementById('filter-sucursal-emp');
   const dataList = document.getElementById('lista-sucursales');
@@ -1155,11 +1190,15 @@ function actualizarSelectoresSucursales(listaItems) {
     }
   } else {
     if (selReport) {
+      const prevRep = selReport.value;
       selReport.innerHTML = '<option value="TODAS">Todas</option>' + sucursales.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+      if (sucursales.includes(prevRep)) selReport.value = prevRep;
       selReport.disabled = false;
     }
     if (selEmp) {
+      const prevEmp = selEmp.value;
       selEmp.innerHTML = '<option value="TODAS">Todas</option>' + sucursales.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+      if (sucursales.includes(prevEmp)) selEmp.value = prevEmp;
       selEmp.disabled = false;
     }
   }
@@ -1251,7 +1290,7 @@ function abrirModalNuevoEmpleado() {
   document.getElementById('new-emp-curp').value = '';
   document.getElementById('new-emp-pin').value = '';
   const sucAsignada = (currentUser && currentUser.sucursalAsignada && currentUser.sucursalAsignada !== 'TODAS') ? currentUser.sucursalAsignada : '';
-  document.getElementById('new-emp-sucursal').value = sucAsignada;
+  poblarSelectSucursales(sucAsignada);
   document.getElementById('modal-empleado').classList.remove('hidden');
 }
 
@@ -1265,7 +1304,7 @@ function abrirModalEditarEmpleado(empId) {
   document.getElementById('new-emp-rfc').value = emp.rfc || '';
   document.getElementById('new-emp-curp').value = emp.curp || '';
   document.getElementById('new-emp-pin').value = emp.pin || '';
-  document.getElementById('new-emp-sucursal').value = emp.sucursal || 'Matriz';
+  poblarSelectSucursales(emp.sucursal || 'Matriz');
   document.getElementById('new-emp-turno').value = emp.turno || 'T1';
   document.getElementById('modal-empleado').classList.remove('hidden');
 }
@@ -1474,7 +1513,7 @@ async function toggleUsuarioStatus(usrId, newStatus) {
 }
 
 // ==========================================
-// TURNOS, GEOCERCAS MULTI-SUCURSAL Y CONFIG LEGAL 2026-2030
+// TURNOS, GEOCERCAS MULTI-SUCURSAL (CON EDICIÓN) Y CONFIG LEGAL 2026-2030
 // ==========================================
 async function loadTurnosYSucursales() {
   if (!currentEmpresa) return;
@@ -1495,10 +1534,22 @@ async function loadTurnosYSucursales() {
       selTurno.innerHTML = turnos.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.id)} - ${escapeHtml(t.nombre)} (${t.entrada}-${t.salida})</option>`).join('');
     }
 
-    const sucs = resS.data || [];
-    document.getElementById('table-sucursales').innerHTML = sucs.map(s => `
-      <tr class="border-b"><td class="p-2 font-bold text-green-700">${escapeHtml(s.nombre)}</td><td class="p-2 font-mono text-[10px]">${s.lat}, ${s.lng}</td><td class="p-2">${s.radio}m</td></tr>
-    `).join('') || '<tr><td colspan="3" class="p-2 text-center text-gray-400">Usa la Geocerca Matriz por defecto</td></tr>';
+    currentSucursalesCatalogo = resS.data || [];
+    poblarSelectSucursales();
+    actualizarSelectoresSucursales(currentEmpleadosData);
+
+    document.getElementById('table-sucursales').innerHTML = currentSucursalesCatalogo.map((s, idx) => `
+      <tr class="border-b hover:bg-gray-50">
+        <td class="p-2 font-bold text-green-700">${escapeHtml(s.nombre)}</td>
+        <td class="p-2 font-mono text-[10px]">${s.lat}, ${s.lng}</td>
+        <td class="p-2">${s.radio}m</td>
+        <td class="p-2 text-right">
+          <button onclick="editarSucursal(${idx})" class="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-2.5 py-1 rounded font-bold text-[11px] transition">
+            ✏️ Editar
+          </button>
+        </td>
+      </tr>
+    `).join('') || '<tr><td colspan="4" class="p-2 text-center text-gray-400">Usa la Geocerca Matriz por defecto</td></tr>';
 
     const legal = resLegal.data || [];
     const tbLegal = document.getElementById('table-config-legal');
@@ -1508,6 +1559,48 @@ async function loadTurnosYSucursales() {
       `).join('') || '<tr><td colspan="5" class="p-2 text-center text-gray-400">Sin configuración legal</td></tr>';
     }
   } catch (e) {}
+}
+
+function editarSucursal(idx) {
+  if (!puede('gestionar_sucursales')) return showToast('Sin permiso para editar sucursales', 'error');
+  const s = currentSucursalesCatalogo[idx];
+  if (!s) return;
+
+  const origEl = document.getElementById('cfg-suc-original');
+  if (origEl) origEl.value = String(s.nombre || '').trim();
+  document.getElementById('cfg-suc-nombre').value = String(s.nombre || '').trim();
+  document.getElementById('cfg-suc-lat').value = s.lat != null ? s.lat : '';
+  document.getElementById('cfg-suc-lng').value = s.lng != null ? s.lng : '';
+  document.getElementById('cfg-suc-radio').value = s.radio != null ? s.radio : 150;
+
+  const badge = document.getElementById('cfg-suc-edit-badge');
+  const btnCancel = document.getElementById('btn-cancelar-suc');
+  const btnSave = document.getElementById('btn-guardar-suc');
+  if (badge) badge.classList.remove('hidden');
+  if (btnCancel) btnCancel.classList.remove('hidden');
+  if (btnSave) btnSave.innerText = 'Actualizar Geocerca';
+
+  document.getElementById('cfg-suc-nombre').focus();
+}
+
+function cancelarEdicionSucursal() {
+  const origEl = document.getElementById('cfg-suc-original');
+  const nomEl = document.getElementById('cfg-suc-nombre');
+  const latEl = document.getElementById('cfg-suc-lat');
+  const lngEl = document.getElementById('cfg-suc-lng');
+  const radEl = document.getElementById('cfg-suc-radio');
+  if (origEl) origEl.value = '';
+  if (nomEl) nomEl.value = '';
+  if (latEl) latEl.value = '';
+  if (lngEl) lngEl.value = '';
+  if (radEl) radEl.value = '150';
+
+  const badge = document.getElementById('cfg-suc-edit-badge');
+  const btnCancel = document.getElementById('btn-cancelar-suc');
+  const btnSave = document.getElementById('btn-guardar-suc');
+  if (badge) badge.classList.add('hidden');
+  if (btnCancel) btnCancel.classList.add('hidden');
+  if (btnSave) btnSave.innerText = 'Guardar Geocerca';
 }
 
 async function guardarTurno() {
@@ -1539,8 +1632,11 @@ function capturarGpsActualSucursal() {
 
 async function guardarSucursal() {
   if (!puede('gestionar_sucursales')) return showToast('Sin permiso', 'error');
+  const origEl = document.getElementById('cfg-suc-original');
+  const nombreOriginal = origEl ? origEl.value.trim() : '';
   const payload = {
     empresaId: currentEmpresa.empresaId,
+    nombreOriginal: nombreOriginal,
     nombre: document.getElementById('cfg-suc-nombre').value.trim(),
     lat: document.getElementById('cfg-suc-lat').value.trim(),
     lng: document.getElementById('cfg-suc-lng').value.trim(),
@@ -1548,10 +1644,19 @@ async function guardarSucursal() {
     usuarioId: currentUser ? currentUser.id : 'RH'
   };
   if (!payload.nombre || !payload.lat || !payload.lng) return showToast('Completa nombre y coordenadas', 'error');
-  toggleLoader(true, 'Guardando geocerca...');
+  toggleLoader(true, nombreOriginal ? 'Actualizando geocerca...' : 'Guardando geocerca...');
   const res = await runServer('apiAddSucursal', payload);
   toggleLoader(false);
-  if (res.status === 'success') { showToast(res.message); loadTurnosYSucursales(); } else showToast(res.message, 'error');
+  if (res.status === 'success') {
+    showToast(res.message);
+    cancelarEdicionSucursal();
+    await loadTurnosYSucursales();
+    if (nombreOriginal && nombreOriginal !== payload.nombre && puede('gestionar_empleados')) {
+      loadEmpleados();
+    }
+  } else {
+    showToast(res.message, 'error');
+  }
 }
 
 async function guardarConfigLegal() {
