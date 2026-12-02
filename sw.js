@@ -1,9 +1,9 @@
-const CACHE_NAME = "kiosco-v13-xicosoft";
+const CACHE_NAME = "kiosco-v14-xicosoft";
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./app.js?v=2027.12",
+  "./app.js?v=2027.13",
   "./manifest.json",
   "./xicosoft.jpg",
   "./xicosoft.gif"
