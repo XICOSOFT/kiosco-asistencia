@@ -30,7 +30,29 @@ window.addEventListener("online", () => {
 window.addEventListener("offline", () => actualizarBadgeRedKiosco());
 
 if (typeof lucide !== "undefined") lucide.createIcons();
+const IS_DEMO_MODE = new URLSearchParams(window.location.search).get('demo') === '1';
+let sessionToken = sessionStorage.getItem('xicosoft_session_token') || '';
+let kioskToken = localStorage.getItem('xicosoft_kiosk_token') || '';
+let inactivityTimer = null;
+let isRegistering = false;
 let currentUser = null;
+
+function safeJsonParse(str, fallback) {
+  try { return JSON.parse(str); } catch (e) { return fallback; }
+}
+function safeSetLocalStorage(key, val) {
+  try { localStorage.setItem(key, val); return true; }
+  catch (e) { showToast('Memoria local llena. Sincroniza registros pendientes.', 'error'); return false; }
+}
+function resetInactivityTimer() {
+  if (inactivityTimer) clearTimeout(inactivityTimer);
+  if (!currentUser) return;
+  inactivityTimer = setTimeout(() => {
+    showToast('Sesión cerrada automáticamente por inactividad (10 min).', 'error');
+    logoutAdmin();
+  }, 10 * 60 * 1000);
+}
+['click', 'keydown', 'touchstart'].forEach(evt => window.addEventListener(evt, resetInactivityTimer, { passive: true }));
 let currentEmpresa = null;
 let currentReportData = [];
 let currentAnalyticsData = [];
@@ -155,8 +177,18 @@ function toggleFullScreenKiosk() {
 // ==========================================
 // ARRANQUE Y REDES NEURONALES
 // ==========================================
-window.onload = async () => { 
-  updateOfflineUI(); 
+window.onload = async () => {
+  if (IS_DEMO_MODE) {
+    const b = document.getElementById('demo-mode-banner');
+    if (b) b.classList.remove('hidden');
+    kioskEmpresa = { empresaId: 'DEMO01', nombre: 'Planta Demo XICOSOFT', modulos: 'BIOMETRIA_IA,QR,FOTO,GPS,LFT_PRENOMINA', capacidadHardware: 'ALTA' };
+    kioskToken = 'DEMO_KT';
+  }
+  updateOfflineUI();
+  const inviteParam = new URLSearchParams(window.location.search).get('vincular');
+  if (inviteParam && !IS_DEMO_MODE) {
+    await procesarEnlaceVinculacion(inviteParam);
+  } 
   if (navigator.onLine) {
     runServer('apiInitDatabase', {}).catch(() => {}); 
   }
@@ -173,12 +205,56 @@ window.onload = async () => {
 };
 
 async function runServer(actionName, payloadData) {
-  const response = await fetch(API_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action: actionName, payload: payloadData })
-  });
-  return await response.json();
+  if (IS_DEMO_MODE) return runDemoServer(actionName, payloadData);
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 25000);
+  try {
+    const response = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        action: actionName,
+        payload: payloadData,
+        token: sessionToken,
+        kioskToken: kioskToken
+      })
+    });
+    const res = await response.json();
+    if (res && res.code === 'SESSION_EXPIRED' && currentUser) {
+      showToast(res.message || 'Sesión expirada', 'error');
+      logoutAdmin();
+    }
+    return res;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+function runDemoServer(actionName, payload) {
+  const hoy = new Date().toISOString().split('T')[0];
+  const demoEmp = { empresaId: 'DEMO01', nombre: 'Planta Demo XICOSOFT', modulos: 'BIOMETRIA_IA,QR,FOTO,GPS,LFT_PRENOMINA', capacidadHardware: 'ALTA' };
+  const demoEmpleados = [
+    { id: 'E1', nombre: 'Carlos Mendoza Ruiz', pin: '1001', estatus: 'ACTIVO', turno: 'T1', sucursal: 'Planta Norte', rfc: 'MERC850101XXX', curp: 'MERC850101HCHXXX01', mapaFacial: '' },
+    { id: 'E2', nombre: 'Ana Sofía Torres', pin: '1002', estatus: 'ACTIVO', turno: 'T1', sucursal: 'Planta Norte', rfc: 'TORA920415XXX', curp: 'TORA920415MCHXXX02', mapaFacial: '' },
+    { id: 'E3', nombre: 'Roberto Gómez Silva', pin: '1003', estatus: 'ACTIVO', turno: 'T2', sucursal: 'Bodega Sur', rfc: 'GOSR881120XXX', curp: 'GOSR881120HCHXXX03', mapaFacial: '' }
+  ];
+  if (actionName === 'apiInitDatabase') return { status: 'success' };
+  if (actionName === 'apiAdminLogin') return { status: 'success', token: 'DEMO_TOKEN', kioskToken: 'DEMO_KT', role: 'ADMIN', permisos: ['*'], usuario: { id: 'DEMO_RH', nombre: 'RH Demo', rol: 'ADMIN', sucursalAsignada: 'TODAS' }, data: demoEmp };
+  if (actionName === 'apiGetEmpleados' || actionName === 'apiGetKioskCatalog') return { status: 'success', data: demoEmpleados };
+  if (actionName === 'apiGetTurnos') return { status: 'success', data: [{ id: 'T1', nombre: 'Matutino LFT 2027', entrada: '08:00', salida: '17:00', tolerancia: 10 }] };
+  if (actionName === 'apiGetSucursales') return { status: 'success', data: [{ id: 'S1', nombre: 'Planta Norte', lat: '31.6904', lng: '-106.4245', radio: 150 }, { id: 'S2', nombre: 'Bodega Sur', lat: '31.6512', lng: '-106.4011', radio: 150 }] };
+  if (actionName === 'apiGetConfigLegal') return { status: 'success', data: [{ anio: 2027, horasMax: 46, doblesMaxDia: 3, tripleDesde: 9, notas: 'Reforma LFT 2027 (Demo)' }] };
+  if (actionName === 'apiGetReports') return { status: 'success', data: [
+    { empId: 'E1', pin: '1001', empleado: 'Carlos Mendoza Ruiz', sucursal: 'Planta Norte', fecha: hoy, entrada: '07:58:10', inicioComida: '13:00:00', finComida: '13:45:00', minsComida: 45, salida: '19:40:00', retardo: false, dobles: '2.67', triples: '0.00', alertaHorasExtra: 'AMARILLO', estatusGeo: 'OK', foto: 'SIN_FOTO' },
+    { empId: 'E2', pin: '1002', empleado: 'Ana Sofía Torres', sucursal: 'Planta Norte', fecha: hoy, entrada: '08:18:05', inicioComida: '13:00:00', finComida: '13:30:00', minsComida: 30, salida: '17:02:00', retardo: true, dobles: '0.00', triples: '0.00', alertaHorasExtra: 'OK', estatusGeo: 'OK', foto: 'SIN_FOTO' },
+    { empId: 'E3', pin: '1003', empleado: 'Roberto Gómez Silva', sucursal: 'Bodega Sur', fecha: hoy, entrada: '--', inicioComida: '--', finComida: '--', minsComida: 0, salida: '--', retardo: false, dobles: '0.00', triples: '0.00', alertaHorasExtra: 'OK', estatusGeo: 'FALTA', foto: 'SIN_FOTO' }
+  ]};
+  if (actionName === 'apiProcessCheckIn') return { status: 'success', empleadoNombre: 'Colaborador Demo', message: `Demo: ${payload.tipo} registrada correctamente.` };
+  if (actionName === 'apiGetAuditLog') return { status: 'success', data: [{ timestamp: new Date().toISOString(), accion: 'DEMO_ACTIVO', usuarioId: 'DEMO_RH', detalles: 'Entorno aislado de prueba', hashActual: '8f9a1c4e7b2d6f...' }] };
+  if (actionName === 'apiVerificarAudit') return { status: 'success', integridad: true, total: 1 };
+  return { status: 'success', message: 'Acción simulada en Modo Demo.' };
 }
 
 // ==========================================
@@ -248,14 +324,19 @@ function toggleLoader(s, t = 'Procesando...') {
   else { l.classList.add('hidden'); l.classList.remove('flex'); } 
 }
 
-function showToast(m, t = 'success') { 
+function showToast(m, t = 'success') {
   const c = document.getElementById('toast-container');
-  const d = document.createElement('div'); 
-  d.className = `toast ${t === 'success' ? 'bg-green-600' : 'bg-red-600'} text-white px-4 py-3 rounded-lg font-bold flex items-center gap-2 mb-2 z-50 shadow-lg text-xs md:text-sm`; 
-  d.innerHTML = `<i data-lucide="${t === 'success' ? 'check-circle' : 'alert-circle'}"></i> ${m}`; 
-  c.appendChild(d); 
-  if (typeof lucide !== "undefined") lucide.createIcons(); 
-  setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 300); }, 3500); 
+  const d = document.createElement('div');
+  d.className = `toast ${t === 'success' ? 'bg-green-600' : 'bg-red-600'} text-white px-4 py-3 rounded-lg font-bold flex items-center gap-2 mb-2 z-50 shadow-lg text-xs md:text-sm`;
+  const icon = document.createElement('i');
+  icon.setAttribute('data-lucide', t === 'success' ? 'check-circle' : 'alert-circle');
+  const span = document.createElement('span');
+  span.textContent = String(m || '');
+  d.appendChild(icon);
+  d.appendChild(span);
+  c.appendChild(d);
+  if (typeof lucide !== "undefined") lucide.createIcons();
+  setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 300); }, 3500);
 }
 
 // ==========================================
@@ -351,7 +432,7 @@ async function initKioskAI() {
   if (!navigator.onLine) return;
 
   try {
-     const res = await runServer('apiGetEmpleados', kioskEmpresa.empresaId);
+     const res = await runServer('apiGetKioskCatalog', kioskEmpresa.empresaId);
      const facesParaGuardar = [];
      empleadosPinMap = {};
      for (let e of (res.data || [])) {
@@ -470,6 +551,9 @@ async function loginAdmin() {
     const res = await runServer('apiAdminLogin', pin);
     if (res.status === 'success') {
       document.getElementById('admin-pin').value = '';
+      if (res.token) { sessionToken = res.token; sessionStorage.setItem('xicosoft_session_token', sessionToken); }
+      if (res.kioskToken) { kioskToken = res.kioskToken; safeSetLocalStorage('xicosoft_kiosk_token', kioskToken); }
+      resetInactivityTimer();
       if (res.role === 'SUPER_ADMIN') {
         currentUser = {
           id: (res.usuario && res.usuario.id) || 'MASTER',
@@ -549,7 +633,10 @@ function aplicarPermisosUI() {
   window._puedeJustificar = puede('justificar_incidencias');
 }
 
-function logoutAdmin() { 
+function logoutAdmin() {
+  sessionToken = '';
+  sessionStorage.removeItem('xicosoft_session_token');
+  if (inactivityTimer) clearTimeout(inactivityTimer);
   currentEmpresa = null; 
   currentReportData = []; 
   currentAnalyticsData = [];
@@ -912,8 +999,11 @@ function renderReportTable(data) {
         ? `<span class="text-[11px] text-gray-600 font-mono">${row.inicioComida} - ${row.finComida}<br><strong class="text-teal-700">(${row.minsComida || 0} min)</strong></span>`
         : '<span class="text-gray-300">-</span>';
 
+      const alertaTag = row.alertaHorasExtra === 'ROJO'
+        ? ' <span class="bg-red-600 text-white px-1.5 py-0.5 rounded text-[10px] font-extrabold" title="Superó tope semanal LFT">⚠️ TOPE</span>'
+        : (row.alertaHorasExtra === 'AMARILLO' ? ' <span class="bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded text-[10px] font-extrabold" title="Cerca del tope semanal LFT">⚡ AVISO</span>' : '');
       const infoExtras = (mostrarLFT && (row.dobles > 0 || row.triples > 0))
-        ? `${row.dobles > 0 ? `<span class="bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded font-bold mr-1">2x: ${row.dobles}h</span>` : ''}${row.triples > 0 ? `<span class="bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded font-bold">3x: ${row.triples}h</span>` : ''}`
+        ? `${row.dobles > 0 ? `<span class="bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded font-bold mr-1">2x: ${row.dobles}h</span>` : ''}${row.triples > 0 ? `<span class="bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded font-bold">3x: ${row.triples}h</span>` : ''}${alertaTag}`
         : '-';
 
       const linkMapa = (row.lat && row.lng)
@@ -1065,6 +1155,7 @@ async function loadReports() {
 }
 
 function exportToCSV() {
+  if (!puede('exportar_nomina')) return showToast('Sin permiso para exportar', 'error');
   if (currentReportData.length === 0) return;
   const headers = ["Empleado", "RFC", "CURP", "PIN", "Sucursal", "Fecha", "Entrada", "Inicio Comida", "Fin Comida", "Minutos Comida", "Salida", "Incidencia", "Horas Dobles", "Horas Triples", "Auditoría GPS"];
   const query = (document.getElementById('search-report').value || '').toLowerCase();
@@ -1343,10 +1434,8 @@ async function saveEmpleado() {
     } else {
       showToast(res.message, 'error');
     }
-  } catch (e) { 
-    await loadEmpleados();
-    document.getElementById('modal-empleado').classList.add('hidden');
-    showToast('Sincronizado con la base de datos', 'success');
+  } catch (e) {
+    showToast('Error de conexión al guardar colaborador. Verifica tu red e intenta de nuevo.', 'error');
   } finally { 
     isSavingEmpleado = false; 
     toggleLoader(false); 
@@ -1361,7 +1450,15 @@ function verGafeteQR(empId) {
   document.getElementById('gafete-sucursal').innerText = `Sucursal: ${emp.sucursal || 'Matriz'}`;
   document.getElementById('gafete-rfc').innerText = emp.rfc ? `RFC: ${emp.rfc}` : '';
   document.getElementById('gafete-pin').innerText = `PIN: ${emp.pin}`;
-  document.getElementById('gafete-qr-img').src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(emp.pin)}`;
+  const qrBox = document.getElementById('gafete-qr-box');
+  if (qrBox) {
+    qrBox.innerHTML = '';
+    if (typeof QRCode !== 'undefined') {
+      new QRCode(qrBox, { text: String(emp.pin), width: 132, height: 132, correctLevel: QRCode.CorrectLevel.M });
+    } else {
+      qrBox.textContent = 'QR no disponible';
+    }
+  }
   document.getElementById('modal-gafete').classList.remove('hidden');
   if (typeof lucide !== "undefined") lucide.createIcons();
 }
@@ -2018,7 +2115,7 @@ async function ejecutarExportLayout() {
     });
     if (res.status === 'success') {
       const blob = new Blob([res.contenido], { type: 'text/csv;charset=utf-8;' });
-      const link = document.createElement('a');
+      const link = document.createElement("a");
       link.href = URL.createObjectURL(blob);
       link.download = res.archivo;
       document.body.appendChild(link); link.click(); document.body.removeChild(link);
@@ -2179,12 +2276,17 @@ async function toggleStatusEmpresa(empresaId, newStatus) {
 function initGPS() { if (navigator.geolocation) navigator.geolocation.watchPosition(p => { currentLat = p.coords.latitude; currentLng = p.coords.longitude; }, () => {}); }
 
 async function registrar(tipo) {
-  const pin = document.getElementById('pin-input').value;
+  if (isRegistering) return;
+  if (!IS_DEMO_MODE && (!kioskEmpresa || !kioskToken)) {
+    return showToast('Kiosco sin vincular. Inicia sesión en RH una vez para activar esta tablet.', 'error');
+  }
+  const pin = document.getElementById('pin-input').value.trim();
   if (!pin) {
     const manualBox = document.getElementById('pin-manual-box');
     if (manualBox) manualBox.classList.remove('hidden');
     return showToast('Acerca tu rostro, escanea QR o ingresa tu PIN', 'error');
   }
+  isRegistering = true;
   
   if (tieneModulo(kioskEmpresa, 'CAMPO') && (currentLat === null || currentLng === null)) {
     initGPS();
@@ -2194,7 +2296,7 @@ async function registrar(tipo) {
   const canvas = document.getElementById('capture-canvas');
   
   if (tieneModulo(kioskEmpresa, 'FOTO')) {
-    if (!videoStream || video.videoWidth === 0) return showToast('Cámara inactiva', 'error');
+    if (!videoStream || video.videoWidth === 0) { isRegistering = false; return showToast('Cámara inactiva', 'error'); }
     const scale = Math.min(1, 480 / video.videoWidth);
     canvas.width = Math.round(video.videoWidth * scale);
     canvas.height = Math.round(video.videoHeight * scale);
@@ -2217,7 +2319,7 @@ async function registrar(tipo) {
     offlineTime: fechaActual.toLocaleTimeString('en-GB') 
   };
 
-  if (!navigator.onLine) return guardarLocalmente(payload);
+  if (!navigator.onLine) { isRegistering = false; return guardarLocalmente(payload); }
 
   toggleLoader(true, 'Registrando movimiento...');
   try {
@@ -2234,8 +2336,8 @@ async function registrar(tipo) {
       showToast(res.message, 'error');
       hablarKiosco(res.message);
     }
-  } catch (e) { guardarLocalmente(payload); } 
-  toggleLoader(false);
+  } catch (e) { guardarLocalmente(payload); }
+  finally { isRegistering = false; toggleLoader(false); }
 }
 
 async function mostrarModalConsentimiento(nombreEmpleado) {
@@ -2329,4 +2431,75 @@ function resetKiosk() {
       ? "text-base md:text-lg text-emerald-400 font-bold tracking-wide"
       : "text-base md:text-lg text-amber-400 font-bold tracking-wide";
   }
+}
+
+
+// ==========================================
+// VINCULACIÓN AUTOMÁTICA POR URL / QR TEMPORAL (MULTI-EMPRESA)
+// ==========================================
+async function procesarEnlaceVinculacion(inviteToken) {
+  toggleLoader(true, 'Vinculando dispositivo a tu empresa...');
+  try {
+    const res = await runServer('apiRedeemLinkInvite', { inviteToken: inviteToken });
+    if (res.status === 'success' && res.data && res.kioskToken) {
+      kioskEmpresa = res.data;
+      kioskToken = res.kioskToken;
+      safeSetLocalStorage('kiosco_empresa', JSON.stringify(kioskEmpresa));
+      safeSetLocalStorage('xicosoft_kiosk_token', kioskToken);
+      window.history.replaceState({}, document.title, window.location.pathname);
+      showToast(`✅ Dispositivo vinculado a ${kioskEmpresa.nombre}`, 'success');
+      showView('view-kiosk');
+    } else {
+      showToast(res.message || 'No se pudo vincular el dispositivo.', 'error');
+    }
+  } catch (e) {
+    showToast('Error de conexión al validar el enlace de vinculación.', 'error');
+  } finally {
+    toggleLoader(false);
+  }
+}
+
+async function abrirModalVincularDispositivos() {
+  if (!currentEmpresa) return;
+  toggleLoader(true, 'Generando enlace seguro de vinculación...');
+  try {
+    const baseUrl = window.location.origin + window.location.pathname;
+    const res = await runServer('apiGenerateLinkInvite', {
+      empresaId: currentEmpresa.empresaId,
+      baseUrl: baseUrl
+    });
+    if (res.status === 'success' && res.url) {
+      document.getElementById('vincular-url-input').value = res.url;
+      const qrBox = document.getElementById('vincular-qr-box');
+      if (qrBox) {
+        qrBox.innerHTML = '';
+        if (typeof QRCode !== 'undefined') {
+          new QRCode(qrBox, { text: res.url, width: 152, height: 152, correctLevel: QRCode.CorrectLevel.M });
+        }
+      }
+      const msgWa = encodeURIComponent(`Hola, abre este enlace desde tu celular para vincular el Kiosco de Asistencia de ${currentEmpresa.nombre} (válido por 6 horas): ${res.url}`);
+      const waBtn = document.getElementById('btn-whatsapp-vincular');
+      if (waBtn) waBtn.href = `https://wa.me/?text=${msgWa}`;
+      document.getElementById('modal-vincular-dispositivos').classList.remove('hidden');
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    } else {
+      showToast(res.message || 'Error al generar enlace', 'error');
+    }
+  } catch (e) {
+    showToast('Error al conectar con el servidor', 'error');
+  } finally {
+    toggleLoader(false);
+  }
+}
+
+function copiarEnlaceVinculacion() {
+  const input = document.getElementById('vincular-url-input');
+  if (!input || !input.value) return;
+  navigator.clipboard.writeText(input.value).then(() => {
+    showToast('Enlace copiado al portapapeles', 'success');
+  }).catch(() => {
+    input.select();
+    document.execCommand('copy');
+    showToast('Enlace copiado', 'success');
+  });
 }
