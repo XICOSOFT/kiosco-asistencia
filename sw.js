@@ -1,9 +1,9 @@
-const CACHE_NAME = "kiosco-v14-xicosoft";
+const CACHE_NAME = "kiosco-v16-xicosoft";
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./app.js?v=2027.13",
+  "./app.js?v=2027.15",
   "./manifest.json",
   "./xicosoft.jpg",
   "./xicosoft.gif"
@@ -11,8 +11,8 @@ const CORE_ASSETS = [
 
 const EXTERNAL_ASSETS = [
   "https://cdn.tailwindcss.com",
-  "https://unpkg.com/lucide@latest",
-  "https://unpkg.com/html5-qrcode",
+  "https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js",
+  "https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js",
   "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js",
   "https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js",
   "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js",
@@ -30,12 +30,18 @@ const EXTERNAL_ASSETS = [
 self.addEventListener("install", (e) => {
   e.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
-      await cache.addAll(CORE_ASSETS);
+      await Promise.allSettled(
+        CORE_ASSETS.map(async (url) => {
+          try {
+            const res = await fetch(url);
+            if (res && res.ok) await cache.put(url, res);
+          } catch (err) {}
+        })
+      );
       await Promise.allSettled(
         EXTERNAL_ASSETS.map(async (url) => {
           try {
-            const req = new Request(url, { mode: "cors" });
-            const res = await fetch(req);
+            const res = await fetch(new Request(url, { mode: "cors" }));
             if (res && res.ok) await cache.put(url, res);
           } catch (err) {
             try {
