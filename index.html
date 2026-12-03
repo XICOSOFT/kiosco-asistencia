@@ -9,13 +9,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0A1628">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://cdn.jsdelivr.net https://unpkg.com; img-src 'self' https: data: blob:;">
   
   <link rel="icon" type="image/jpeg" href="xicosoft.jpg">
   <link rel="apple-touch-icon" href="xicosoft.jpg">
   <link rel="manifest" href="manifest.json">
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
@@ -40,6 +41,11 @@
 </head>
 <body class="bg-[#0A1628] flex items-center justify-center h-[100dvh] w-screen overflow-hidden text-gray-800 m-0 p-0">
   
+  <!-- Banner Modo Demo Aislado -->
+  <div id="demo-mode-banner" class="hidden fixed top-0 left-0 right-0 bg-amber-500 text-slate-950 text-center text-xs font-extrabold py-1 px-3 z-[9998] shadow">
+    🧪 MODO DEMO INTERACTIVO (Datos ficticios locales · No modifica ninguna base de datos real)
+  </div>
+
   <!-- Loader Global -->
   <div id="loader" class="fixed inset-0 bg-[#0A1628]/95 z-[9999] hidden flex-col justify-center items-center text-white">
     <div class="spinner border-4 border-emerald-500 border-t-transparent rounded-full w-14 h-14 animate-spin mb-4"></div>
@@ -210,6 +216,9 @@
           </div>
         </div>
         <div class="flex items-center gap-2">
+          <button id="btn-vincular-dispositivos" onclick="abrirModalVincularDispositivos()" class="text-xs bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded font-bold flex items-center gap-1 shadow">
+            <i data-lucide="qr-code" class="w-3.5 h-3.5"></i> Vincular Dispositivos
+          </button>
           <button id="btn-ver-audit" onclick="abrirAuditLog()" class="text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded font-bold flex items-center gap-1">
             <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-emerald-400"></i> Auditoría SHA-256
           </button>
@@ -654,7 +663,7 @@
       <input type="hidden" id="edit-emp-id">
       
       <label class="text-xs font-bold text-gray-600">Nombre Completo *</label>
-      <input type="text" id="new-emp-nombre" placeholder="Ej. Juan Pérez López" class="w-full border p-2 mb-2.5 rounded mt-0.5 text-sm uppercase">
+      <input type="text" id="new-emp-nombre" placeholder="Ej. Juan Pérez López" class="w-full border p-2 mb-2.5 rounded mt-0.5 text-sm">
       
       <div class="grid grid-cols-2 gap-2 mb-2.5">
         <div>
@@ -915,7 +924,7 @@
     <div class="bg-white p-6 rounded-xl w-full max-w-xs text-center shadow-2xl">
       <div id="badge-print-area" class="border-2 border-gray-800 rounded-xl p-4 bg-white max-w-xs mx-auto">
         <div class="bg-[#0A1628] text-white py-1.5 rounded-t-lg font-extrabold text-xs uppercase tracking-wider mb-3" id="gafete-empresa">EMPRESA</div>
-        <img id="gafete-qr-img" src="" alt="QR" class="w-36 h-36 mx-auto border p-1 rounded mb-2">
+        <div id="gafete-qr-box" class="w-36 h-36 mx-auto border p-1.5 rounded mb-2 flex items-center justify-center bg-white"></div>
         <h4 id="gafete-nombre" class="font-extrabold text-base text-gray-900 leading-tight">NOMBRE</h4>
         <p id="gafete-sucursal" class="text-xs text-blue-600 font-bold mb-0.5">Sucursal</p>
         <p id="gafete-rfc" class="text-[10px] text-gray-500 font-mono mb-1"></p>
@@ -995,7 +1004,34 @@
     </div>
   </div>
 
+
+  <!-- MODAL: VINCULAR DISPOSITIVOS POR URL / QR TEMPORAL -->
+  <div id="modal-vincular-dispositivos" class="fixed inset-0 bg-black/75 z-50 hidden flex justify-center items-center p-4">
+    <div class="bg-white p-6 rounded-2xl w-full max-w-md shadow-2xl text-center">
+      <h3 class="font-extrabold text-lg text-gray-900 mb-1 flex items-center justify-center gap-2">
+        <i data-lucide="smartphone" class="w-5 h-5 text-emerald-600"></i> Vincular Celulares o Tablets
+      </h3>
+      <p class="text-xs text-gray-500 mb-4">
+        Comparte este enlace o código QR con tus supervisores o empleados. Al abrirlo, su dispositivo quedará vinculado automáticamente sin exponer tu PIN de administrador.
+      </p>
+      <div id="vincular-qr-box" class="w-44 h-44 mx-auto border-2 border-emerald-200 rounded-xl p-2 flex items-center justify-center bg-white mb-3"></div>
+      <p id="vincular-expira-badge" class="inline-block text-[11px] font-bold bg-amber-100 text-amber-800 px-3 py-1 rounded-full mb-3">⏳ Enlace temporal válido por 6 horas</p>
+      <div class="flex gap-1.5 mb-4">
+        <input type="text" id="vincular-url-input" readonly class="flex-1 border rounded-lg px-2.5 py-2 text-xs font-mono bg-gray-50 text-gray-700 outline-none">
+        <button onclick="copiarEnlaceVinculacion()" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded-lg font-bold text-xs">Copiar</button>
+      </div>
+      <div class="flex gap-2 justify-center">
+        <a id="btn-whatsapp-vincular" href="#" target="_blank" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5">
+          📲 Enviar por WhatsApp
+        </a>
+        <button onclick="document.getElementById('modal-vincular-dispositivos').classList.add('hidden')" class="px-4 py-2.5 bg-gray-200 hover:bg-gray-300 rounded-xl font-bold text-xs text-gray-800">
+          Cerrar
+        </button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast-container" class="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2"></div>
-  <script src="app.js?v=2027.13"></script>
+  <script src="app.js?v=2027.15"></script>
 </body>
 </html>
