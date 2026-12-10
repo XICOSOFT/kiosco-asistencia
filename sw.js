@@ -1,4 +1,4 @@
-const CACHE_NAME = "kiosco-v16-xicosoft";
+const CACHE_NAME = "kiosco-v17-xicosoft";
 
 const CORE_ASSETS = [
   "./",
