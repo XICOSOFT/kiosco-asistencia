@@ -3,6 +3,9 @@
 <style>
   /* Ajuste automático para teléfonos (sin afectar tablets ni pantallas grandes) */
   @media (max-width: 767px), (max-height: 780px) {
+    .kiosk-badges-mobile-hide {
+      display: none !important;
+    }
     #view-kiosk {
       height: auto !important;
       min-height: 100dvh !important;
@@ -12,7 +15,7 @@
       -webkit-overflow-scrolling: touch;
       justify-content: flex-start !important;
       padding-top: 0.75rem !important;
-      padding-bottom: 2.5rem !important;
+      padding-bottom: 2rem !important;
       gap: 0.5rem !important;
     }
     #view-kiosk > div {
@@ -24,12 +27,15 @@
       font-size: 2rem !important;
       line-height: 1.1 !important;
     }
-    #view-kiosk #biometric-ring {
-      width: 170px !important;
-      height: 170px !important;
-      min-width: 170px !important;
-      min-height: 170px !important;
-      overflow: hidden !important;
+    /* Redimensiona el contenedor de la cámara y deja que #biometric-ring se ajuste solo */
+    #view-kiosk div:has(> #biometric-ring),
+    #view-kiosk div:has(> #live-video) {
+      width: 165px !important;
+      height: 165px !important;
+      min-width: 165px !important;
+      min-height: 165px !important;
+      margin-left: auto !important;
+      margin-right: auto !important;
     }
     #view-kiosk #kiosk-ai-status {
       font-size: 0.85rem !important;
@@ -41,6 +47,7 @@
     }
   }
 </style>
+
 
 <head>
   <meta charset="UTF-8">
