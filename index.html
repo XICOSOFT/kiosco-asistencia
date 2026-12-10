@@ -1,5 +1,47 @@
 <!DOCTYPE html>
 <html lang="es">
+<style>
+  /* Ajuste automático para teléfonos (sin afectar tablets ni pantallas grandes) */
+  @media (max-width: 767px), (max-height: 780px) {
+    #view-kiosk {
+      height: auto !important;
+      min-height: 100dvh !important;
+      max-height: none !important;
+      overflow-y: auto !important;
+      overflow-x: hidden !important;
+      -webkit-overflow-scrolling: touch;
+      justify-content: flex-start !important;
+      padding-top: 0.75rem !important;
+      padding-bottom: 2.5rem !important;
+      gap: 0.5rem !important;
+    }
+    #view-kiosk > div {
+      height: auto !important;
+      max-height: none !important;
+      overflow: visible !important;
+    }
+    #view-kiosk #live-clock {
+      font-size: 2rem !important;
+      line-height: 1.1 !important;
+    }
+    #view-kiosk #biometric-ring {
+      width: 170px !important;
+      height: 170px !important;
+      min-width: 170px !important;
+      min-height: 170px !important;
+      overflow: hidden !important;
+    }
+    #view-kiosk #kiosk-ai-status {
+      font-size: 0.85rem !important;
+      line-height: 1.25 !important;
+    }
+    #view-kiosk #kiosk-sucursal-badge {
+      font-size: 0.7rem !important;
+      padding: 0.25rem 0.65rem !important;
+    }
+  }
+</style>
+
 <head>
   <meta charset="UTF-8">
   <title>XICOSOFT · Control de Asistencia y Pre-Nómina LFT 2027</title>
