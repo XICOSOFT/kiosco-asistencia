@@ -3,7 +3,7 @@ const CACHE_NAME = "kiosco-v18-xicosoft";
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./app.js?v=2027.15",
+  "./app.js?v=2027.16",
   "./manifest.json",
   "./xicosoft.jpg",
   "./xicosoft.gif"
