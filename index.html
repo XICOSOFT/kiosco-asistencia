@@ -1,54 +1,5 @@
 <!DOCTYPE html>
 <html lang="es">
-<style>
-  /* Ajuste automático para teléfonos (sin afectar tablets ni pantallas grandes) */
-  @media (max-width: 767px), (max-height: 780px) {
-    .kiosk-badges-mobile-hide {
-      display: none !important;
-    }
-    #view-kiosk {
-      height: auto !important;
-      min-height: 100dvh !important;
-      max-height: none !important;
-      overflow-y: auto !important;
-      overflow-x: hidden !important;
-      -webkit-overflow-scrolling: touch;
-      justify-content: flex-start !important;
-      padding-top: 0.75rem !important;
-      padding-bottom: 2rem !important;
-      gap: 0.5rem !important;
-    }
-    #view-kiosk > div {
-      height: auto !important;
-      max-height: none !important;
-      overflow: visible !important;
-    }
-    #view-kiosk #live-clock {
-      font-size: 2rem !important;
-      line-height: 1.1 !important;
-    }
-    /* Redimensiona el contenedor de la cámara y deja que #biometric-ring se ajuste solo */
-    #view-kiosk div:has(> #biometric-ring),
-    #view-kiosk div:has(> #live-video) {
-      width: 165px !important;
-      height: 165px !important;
-      min-width: 165px !important;
-      min-height: 165px !important;
-      margin-left: auto !important;
-      margin-right: auto !important;
-    }
-    #view-kiosk #kiosk-ai-status {
-      font-size: 0.85rem !important;
-      line-height: 1.25 !important;
-    }
-    #view-kiosk #kiosk-sucursal-badge {
-      font-size: 0.7rem !important;
-      padding: 0.25rem 0.65rem !important;
-    }
-  }
-</style>
-
-
 <head>
   <meta charset="UTF-8">
   <title>XICOSOFT · Control de Asistencia y Pre-Nómina LFT 2027</title>
@@ -85,6 +36,52 @@
       .printable-active, .printable-active * { visibility: visible; }
       .printable-active { position: fixed; left: 0; top: 0; width: 100%; background: white; padding: 20px; }
       .no-print { display: none !important; }
+    }
+  </style>
+  <style>
+    /* Modo compacto para teléfonos (oculta 4 insignias y mantiene aro biométrico centrado sin afectar tablets) */
+    @media (max-width: 767px), (max-height: 780px) {
+      .kiosk-badges-mobile-hide {
+        display: none !important;
+      }
+      #view-kiosk {
+        height: auto !important;
+        min-height: 100dvh !important;
+        max-height: none !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        -webkit-overflow-scrolling: touch;
+        justify-content: flex-start !important;
+        padding-top: 0.65rem !important;
+        padding-bottom: 1.75rem !important;
+        gap: 0.45rem !important;
+      }
+      #view-kiosk > div {
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+      }
+      #view-kiosk #live-clock {
+        font-size: 1.9rem !important;
+        line-height: 1.1 !important;
+      }
+      #view-kiosk div:has(> #biometric-ring),
+      #view-kiosk div:has(> #live-video) {
+        width: 160px !important;
+        height: 160px !important;
+        min-width: 160px !important;
+        min-height: 160px !important;
+        margin-left: auto !important;
+        margin-right: auto !important;
+      }
+      #view-kiosk #kiosk-ai-status {
+        font-size: 0.85rem !important;
+        line-height: 1.25 !important;
+      }
+      #view-kiosk #kiosk-sucursal-badge {
+        font-size: 0.7rem !important;
+        padding: 0.25rem 0.65rem !important;
+      }
     }
   </style>
 </head>
@@ -188,7 +185,7 @@
         <div class="relative w-72 h-72 sm:w-80 sm:h-80 md:w-96 md:h-96 mx-auto mb-3 flex items-center justify-center">
           <div id="biometric-ring" class="absolute inset-0 rounded-full border-[6px] border-dashed border-emerald-400/80 animate-[spin_25s_linear_infinite] pointer-events-none z-20"></div>
           <div class="relative w-64 h-64 sm:w-72 sm:h-72 md:w-[22rem] md:h-[22rem] rounded-full bg-black overflow-hidden border-[6px] border-slate-800 shadow-[0_0_50px_rgba(16,185,129,0.25)] flex items-center justify-center">
-            <video id="live-video" autoplay playsinline muted class="absolute inset-0 w-full h-full object-cover scale-x-[-1]"></video>
+            <video id="live-video" autoplay playsinline webkit-playsinline muted class="absolute inset-0 w-full h-full object-cover scale-x-[-1]"></video>
             <canvas id="face-canvas" class="absolute inset-0 w-full h-full z-10 pointer-events-none opacity-80"></canvas>
             <canvas id="capture-canvas" class="hidden"></canvas>
             <div id="flash-overlay" class="absolute inset-0 bg-white opacity-0 transition-opacity duration-150 pointer-events-none z-30"></div>
@@ -239,7 +236,7 @@
 
     <!-- Pie de Kiosco con Sello XICOSOFT -->
     <div class="flex flex-wrap justify-between items-center gap-3 pt-3 border-t border-slate-800/80 text-xs md:text-sm text-slate-400 font-semibold shrink-0">
-      <div class="flex flex-wrap justify-center gap-2.5">
+      <div class="kiosk-badges-mobile-hide flex flex-wrap justify-center gap-2.5">
         <span class="bg-slate-900/90 border border-slate-800 px-3 py-1 rounded-full flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-pink-500"></span> GPS + Geocerca</span>
         <span class="bg-slate-900/90 border border-slate-800 px-3 py-1 rounded-full flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-emerald-400"></span> Biometría IA</span>
         <span class="bg-slate-900/90 border border-slate-800 px-3 py-1 rounded-full flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-amber-400"></span> Escáner QR</span>
@@ -562,23 +559,68 @@
     <div id="tab-config" class="flex-1 min-h-0 scroll-area bg-gray-50 p-4 hidden">
       <div class="grid md:grid-cols-2 gap-6 max-w-5xl mx-auto mb-6">
         
+        <!-- TARJETA TURNOS Y POLÍTICA FLEXIBLE DE COMIDA -->
         <div class="bg-white p-4 rounded-xl shadow border">
-          <h3 class="font-bold text-sm text-gray-800 mb-3 flex items-center gap-2"><i data-lucide="clock" class="w-4 h-4 text-blue-600"></i> Horarios y Turnos LFT</h3>
+          <div class="flex items-center justify-between mb-3 gap-2">
+            <h3 class="font-bold text-sm text-gray-800 flex items-center gap-2"><i data-lucide="clock" class="w-4 h-4 text-blue-600"></i> Horarios, Turnos y Comida LFT</h3>
+            <span id="cfg-turno-edit-badge" class="hidden text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded-full">✏️ Editando</span>
+          </div>
           <div class="grid grid-cols-2 gap-2 mb-2 text-xs">
             <input type="text" id="cfg-turno-id" placeholder="Código (Ej. T1, T2)" class="border p-2 rounded font-bold uppercase">
-            <input type="text" id="cfg-turno-nombre" placeholder="Nombre (Ej. Diurno 46h)" class="border p-2 rounded">
+            <input type="text" id="cfg-turno-nombre" placeholder="Nombre (Ej. Diurno 46h)" class="border p-2 rounded uppercase">
           </div>
-          <div class="grid grid-cols-3 gap-2 mb-3 text-xs">
+          <div class="grid grid-cols-3 gap-2 mb-2.5 text-xs">
             <div><label class="text-[10px] font-bold text-gray-500">Entrada</label><input type="time" id="cfg-turno-ent" value="08:00" class="w-full border p-1.5 rounded"></div>
             <div><label class="text-[10px] font-bold text-gray-500">Salida</label><input type="time" id="cfg-turno-sal" value="17:00" class="w-full border p-1.5 rounded"></div>
-            <div><label class="text-[10px] font-bold text-gray-500">Tolerancia (min)</label><input type="number" id="cfg-turno-tol" value="10" class="w-full border p-1.5 rounded"></div>
+            <div><label class="text-[10px] font-bold text-gray-500">Tol. Entrada (min)</label><input type="number" min="0" id="cfg-turno-tol" value="10" class="w-full border p-1.5 rounded"></div>
           </div>
-          <button onclick="guardarTurno()" class="w-full bg-blue-600 text-white py-2 rounded font-bold text-xs hover:bg-blue-700 mb-4">Guardar / Actualizar Turno</button>
+
+          <!-- BLOQUE FLEXIBLE DE COMIDA POR TURNO -->
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5 mb-3 text-xs">
+            <div class="text-[10px] font-extrabold text-slate-600 uppercase tracking-wide mb-2">🍽️ Política de Horario de Comida</div>
+            <div class="grid grid-cols-2 gap-2 mb-2.5">
+              <div>
+                <label class="text-[10px] font-bold text-gray-600">Minutos de comida</label>
+                <input type="number" min="0" id="cfg-turno-comida-min" value="30" placeholder="Ej. 30, 45, 60" class="w-full border bg-white p-1.5 rounded font-bold">
+              </div>
+              <div>
+                <label class="text-[10px] font-bold text-gray-600">Tolerancia máx. comida (min)</label>
+                <input type="number" min="0" id="cfg-turno-comida-tol" value="5" placeholder="Ej. 0, 5, 10" class="w-full border bg-white p-1.5 rounded font-bold">
+              </div>
+            </div>
+            <input type="hidden" id="cfg-turno-descuenta-comida" value="NO">
+            <input type="hidden" id="cfg-turno-compensar-extras" value="NO">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button type="button" id="btn-toggle-descuenta-comida" onclick="toggleTurnoDescuenta()" class="w-full text-left px-2.5 py-2 rounded-lg border font-bold text-[11px] flex items-center justify-between transition bg-white border-slate-300 text-slate-700 hover:bg-slate-100">
+                <span>¿Descuenta de jornada?</span>
+                <span id="badge-descuenta-comida" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-200 text-slate-700">NO</span>
+              </button>
+              <button type="button" id="btn-toggle-compensar-extras" onclick="toggleTurnoCompensar()" class="w-full text-left px-2.5 py-2 rounded-lg border font-bold text-[11px] flex items-center justify-between transition bg-white border-slate-300 text-slate-700 hover:bg-slate-100">
+                <span>¿Restar exceso de extras?</span>
+                <span id="badge-compensar-extras" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-200 text-slate-700">NO</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex gap-2 mb-4">
+            <button id="btn-guardar-turno" onclick="guardarTurno()" class="flex-1 bg-blue-600 text-white py-2 rounded font-bold text-xs hover:bg-blue-700">Guardar / Actualizar Turno</button>
+            <button id="btn-cancelar-turno" onclick="cancelarEdicionTurno()" class="hidden px-3 bg-gray-100 text-gray-700 border border-gray-300 py-2 rounded font-bold text-xs hover:bg-gray-200">Cancelar</button>
+          </div>
           
-          <table class="w-full text-xs border-collapse">
-            <thead><tr class="bg-gray-100"><th class="p-2">ID</th><th class="p-2">Turno</th><th class="p-2">Horario</th><th class="p-2">Tol.</th></tr></thead>
-            <tbody id="table-turnos"></tbody>
-          </table>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs border-collapse">
+              <thead>
+                <tr class="bg-gray-100">
+                  <th class="p-2 text-left">ID</th>
+                  <th class="p-2 text-left">Turno</th>
+                  <th class="p-2 text-left">Horario</th>
+                  <th class="p-2 text-left">Comida</th>
+                  <th class="p-2 text-right">Acción</th>
+                </tr>
+              </thead>
+              <tbody id="table-turnos"></tbody>
+            </table>
+          </div>
         </div>
 
         <!-- TARJETA SUCURSALES / GEOCERCAS CON EDICIÓN DIRECTA -->
@@ -1081,6 +1123,6 @@
   </div>
 
   <div id="toast-container" class="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2"></div>
-  <script src="app.js?v=2027.15"></script>
+  <script src="app.js?v=2027.16"></script>
 </body>
 </html>
