@@ -59,6 +59,7 @@ let currentAnalyticsData = [];
 let chartInstances = { dist: null, tend: null, suc: null, top: null };
 let currentEmpleadosData = [];
 let currentSucursalesCatalogo = [];
+let currentTurnosCatalogo = [];
 let currentEmpresasList = [];
 let currentUsuariosList = [];
 let currentLat = null, currentLng = null, base64Photo = null;
@@ -346,9 +347,16 @@ async function startCamera() {
   const video = document.getElementById('live-video');
   const canvas = document.getElementById('face-canvas');
   try {
-    videoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+    video.setAttribute('autoplay', '');
+    video.setAttribute('muted', '');
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
+    video.muted = true;
+    videoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "user" } }, audio: false });
     video.srcObject = videoStream;
-    video.onloadedmetadata = () => { video.play(); };
+    video.onloadedmetadata = async () => {
+      try { await video.play(); } catch (e) {}
+    };
     
     video.onplay = () => {
       if (faceDetectionInterval) clearInterval(faceDetectionInterval);
@@ -995,9 +1003,20 @@ function renderReportTable(data) {
         badgeHorario = `<span class="${row.retardo ? 'text-red-600' : 'text-green-600'} font-bold">${row.entrada}</span> a <span class="font-bold text-gray-700">${row.salida}</span>`;
       }
 
-      const infoComida = (row.inicioComida && row.inicioComida !== '--') 
-        ? `<span class="text-[11px] text-gray-600 font-mono">${row.inicioComida} - ${row.finComida}<br><strong class="text-teal-700">(${row.minsComida || 0} min)</strong></span>`
-        : '<span class="text-gray-300">-</span>';
+      let badgeAlertaComida = '';
+      if (row.alertaComida === 'EXCESO' && row.excesoComidaMin > 0) {
+        badgeAlertaComida = `<br><span class="bg-red-100 text-red-700 border border-red-200 px-1.5 py-0.5 rounded text-[10px] font-extrabold">+${row.excesoComidaMin}m exceso</span>`;
+      } else if (row.alertaComida === 'MENOR_LEGAL') {
+        badgeAlertaComida = `<br><span class="bg-amber-100 text-amber-800 border border-amber-300 px-1.5 py-0.5 rounded text-[10px] font-extrabold">⚠️ &lt;30m LFT</span>`;
+      } else if (row.alertaComida === 'INCOMPLETA') {
+        badgeAlertaComida = `<br><span class="bg-orange-100 text-orange-800 border border-orange-200 px-1.5 py-0.5 rounded text-[10px] font-extrabold">Comida incompleta</span>`;
+      }
+      const netasTag = (row.horasNetas && parseFloat(row.horasNetas) > 0)
+        ? `<br><span class="text-[10px] text-slate-500 font-semibold">Neta: ${row.horasNetas}h${row.descuentaComida ? ' (-com)' : ''}</span>`
+        : '';
+      const infoComida = (row.inicioComida && row.inicioComida !== '--') || (row.finComida && row.finComida !== '--')
+        ? `<span class="text-[11px] text-gray-600 font-mono">${row.inicioComida} - ${row.finComida}<br><strong class="text-teal-700">(${row.minsComida || 0} min)</strong>${badgeAlertaComida}${netasTag}</span>`
+        : `<span class="text-gray-300">-</span>${netasTag}`;
 
       const alertaTag = row.alertaHorasExtra === 'ROJO'
         ? ' <span class="bg-red-600 text-white px-1.5 py-0.5 rounded text-[10px] font-extrabold" title="Superó tope semanal LFT">⚠️ TOPE</span>'
@@ -1157,7 +1176,7 @@ async function loadReports() {
 function exportToCSV() {
   if (!puede('exportar_nomina')) return showToast('Sin permiso para exportar', 'error');
   if (currentReportData.length === 0) return;
-  const headers = ["Empleado", "RFC", "CURP", "PIN", "Sucursal", "Fecha", "Entrada", "Inicio Comida", "Fin Comida", "Minutos Comida", "Salida", "Incidencia", "Horas Dobles", "Horas Triples", "Auditoría GPS"];
+  const headers = ["Empleado", "RFC", "CURP", "PIN", "Sucursal", "Fecha", "Entrada", "Inicio Comida", "Fin Comida", "Minutos Comida", "Exceso Comida (min)", "Alerta Comida", "Salida", "Horas Netas", "Incidencia", "Horas Dobles", "Horas Triples", "Auditoría GPS"];
   const query = (document.getElementById('search-report').value || '').toLowerCase();
   const suc = document.getElementById('filter-sucursal-report').value;
   
@@ -1178,7 +1197,10 @@ function exportToCSV() {
     row.inicioComida || '--',
     row.finComida || '--',
     row.minsComida || 0,
-    row.salida, 
+    row.excesoComidaMin || 0,
+    row.alertaComida || 'OK',
+    row.salida,
+    row.horasNetas || '0.00',
     row.incidencia || 'ASISTENCIA_NORMAL', 
     row.dobles, 
     row.triples, 
@@ -1622,9 +1644,25 @@ async function loadTurnosYSucursales() {
     ]);
     
     const turnos = resT.data || [];
-    document.getElementById('table-turnos').innerHTML = turnos.map(t => `
-      <tr class="border-b"><td class="p-2 font-bold text-blue-600">${escapeHtml(t.id)}</td><td class="p-2">${escapeHtml(t.nombre)}</td><td class="p-2 font-mono">${t.entrada} - ${t.salida}</td><td class="p-2">${t.tolerancia}m</td></tr>
-    `).join('') || '<tr><td colspan="4" class="p-2 text-center text-gray-400">Sin turnos</td></tr>';
+    currentTurnosCatalogo = turnos;
+    document.getElementById('table-turnos').innerHTML = turnos.map((t, idx) => {
+      const minC = t.minutosComida != null ? t.minutosComida : 30;
+      const tolC = t.toleranciaComida != null ? t.toleranciaComida : 5;
+      const desc = String(t.descuentaComida || 'NO').toUpperCase() === 'SI';
+      const badgeDesc = desc
+        ? '<span class="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded text-[10px] font-bold">Descuenta</span>'
+        : '<span class="bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded text-[10px] font-bold">Pagada</span>';
+      return `
+      <tr class="border-b hover:bg-gray-50">
+        <td class="p-2 font-bold text-blue-600">${escapeHtml(t.id)}</td>
+        <td class="p-2 font-semibold">${escapeHtml(t.nombre)}</td>
+        <td class="p-2 font-mono text-[11px]">${t.entrada} - ${t.salida}<br><span class="text-[10px] text-gray-500">Tol: ${t.tolerancia}m</span></td>
+        <td class="p-2 text-[11px]"><strong>${minC}m</strong> <span class="text-gray-500">(+${tolC}m)</span><br>${badgeDesc}</td>
+        <td class="p-2 text-right">
+          <button onclick="editarTurno(${idx})" class="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-2 py-1 rounded font-bold text-[11px]">✏️ Editar</button>
+        </td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="5" class="p-2 text-center text-gray-400">Sin turnos</td></tr>';
 
     const selTurno = document.getElementById('new-emp-turno');
     if (selTurno && turnos.length) {
@@ -1700,6 +1738,78 @@ function cancelarEdicionSucursal() {
   if (btnSave) btnSave.innerText = 'Guardar Geocerca';
 }
 
+function actualizarVisualToggleTurno(hiddenId, btnId, badgeId, activeLabel, inactiveLabel) {
+  const val = document.getElementById(hiddenId).value === 'SI';
+  const btn = document.getElementById(btnId);
+  const badge = document.getElementById(badgeId);
+  if (!btn || !badge) return;
+  if (val) {
+    btn.className = "w-full text-left px-2.5 py-2 rounded-lg border font-bold text-[11px] flex items-center justify-between transition bg-emerald-50 border-emerald-400 text-emerald-900";
+    badge.className = "px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white";
+    badge.innerText = activeLabel;
+  } else {
+    btn.className = "w-full text-left px-2.5 py-2 rounded-lg border font-bold text-[11px] flex items-center justify-between transition bg-white border-slate-300 text-slate-700 hover:bg-slate-100";
+    badge.className = "px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-200 text-slate-700";
+    badge.innerText = inactiveLabel;
+  }
+}
+
+function toggleTurnoDescuenta(forceVal) {
+  const el = document.getElementById('cfg-turno-descuenta-comida');
+  if (!el) return;
+  el.value = (forceVal === 'SI' || forceVal === 'NO') ? forceVal : (el.value === 'SI' ? 'NO' : 'SI');
+  actualizarVisualToggleTurno('cfg-turno-descuenta-comida', 'btn-toggle-descuenta-comida', 'badge-descuenta-comida', 'SÍ', 'NO');
+}
+
+function toggleTurnoCompensar(forceVal) {
+  const el = document.getElementById('cfg-turno-compensar-extras');
+  if (!el) return;
+  el.value = (forceVal === 'SI' || forceVal === 'NO') ? forceVal : (el.value === 'SI' ? 'NO' : 'SI');
+  actualizarVisualToggleTurno('cfg-turno-compensar-extras', 'btn-toggle-compensar-extras', 'badge-compensar-extras', 'SÍ', 'NO');
+}
+
+function editarTurno(idx) {
+  if (!puede('gestionar_turnos')) return showToast('Sin permiso para editar turnos', 'error');
+  const t = currentTurnosCatalogo[idx];
+  if (!t) return;
+  document.getElementById('cfg-turno-id').value = t.id || '';
+  document.getElementById('cfg-turno-nombre').value = t.nombre || '';
+  document.getElementById('cfg-turno-ent').value = t.entrada || '08:00';
+  document.getElementById('cfg-turno-sal').value = t.salida || '17:00';
+  document.getElementById('cfg-turno-tol').value = t.tolerancia != null ? t.tolerancia : 10;
+  document.getElementById('cfg-turno-comida-min').value = t.minutosComida != null ? t.minutosComida : 30;
+  document.getElementById('cfg-turno-comida-tol').value = t.toleranciaComida != null ? t.toleranciaComida : 5;
+  toggleTurnoDescuenta(String(t.descuentaComida || 'NO').toUpperCase() === 'SI' ? 'SI' : 'NO');
+  toggleTurnoCompensar(String(t.compensarExtras || 'NO').toUpperCase() === 'SI' ? 'SI' : 'NO');
+
+  const badge = document.getElementById('cfg-turno-edit-badge');
+  const btnCancel = document.getElementById('btn-cancelar-turno');
+  const btnSave = document.getElementById('btn-guardar-turno');
+  if (badge) badge.classList.remove('hidden');
+  if (btnCancel) btnCancel.classList.remove('hidden');
+  if (btnSave) btnSave.innerText = 'Actualizar Turno';
+  document.getElementById('cfg-turno-nombre').focus();
+}
+
+function cancelarEdicionTurno() {
+  document.getElementById('cfg-turno-id').value = '';
+  document.getElementById('cfg-turno-nombre').value = '';
+  document.getElementById('cfg-turno-ent').value = '08:00';
+  document.getElementById('cfg-turno-sal').value = '17:00';
+  document.getElementById('cfg-turno-tol').value = '10';
+  document.getElementById('cfg-turno-comida-min').value = '30';
+  document.getElementById('cfg-turno-comida-tol').value = '5';
+  toggleTurnoDescuenta('NO');
+  toggleTurnoCompensar('NO');
+
+  const badge = document.getElementById('cfg-turno-edit-badge');
+  const btnCancel = document.getElementById('btn-cancelar-turno');
+  const btnSave = document.getElementById('btn-guardar-turno');
+  if (badge) badge.classList.add('hidden');
+  if (btnCancel) btnCancel.classList.add('hidden');
+  if (btnSave) btnSave.innerText = 'Guardar / Actualizar Turno';
+}
+
 async function guardarTurno() {
   if (!puede('gestionar_turnos')) return showToast('Sin permiso', 'error');
   const payload = {
@@ -1709,13 +1819,21 @@ async function guardarTurno() {
     entrada: document.getElementById('cfg-turno-ent').value,
     salida: document.getElementById('cfg-turno-sal').value,
     tolerancia: document.getElementById('cfg-turno-tol').value,
+    minutosComida: document.getElementById('cfg-turno-comida-min').value,
+    toleranciaComida: document.getElementById('cfg-turno-comida-tol').value,
+    descuentaComida: document.getElementById('cfg-turno-descuenta-comida').value || 'NO',
+    compensarExtras: document.getElementById('cfg-turno-compensar-extras').value || 'NO',
     usuarioId: currentUser ? currentUser.id : 'RH'
   };
   if (!payload.id || !payload.nombre) return showToast('Completa código y nombre del turno', 'error');
   toggleLoader(true, 'Guardando turno...');
   const res = await runServer('apiAddTurno', payload);
   toggleLoader(false);
-  if (res.status === 'success') { showToast(res.message); loadTurnosYSucursales(); } else showToast(res.message, 'error');
+  if (res.status === 'success') {
+    showToast(res.message);
+    cancelarEdicionTurno();
+    loadTurnosYSucursales();
+  } else showToast(res.message, 'error');
 }
 
 function capturarGpsActualSucursal() {
@@ -1924,6 +2042,8 @@ const CAMPOS_ORIGEN_DISPONIBLES = [
   { value: "dobles", label: "Horas extra dobles" },
   { value: "triples", label: "Horas extra triples" },
   { value: "mins_comida", label: "Minutos de comida" },
+  { value: "exceso_comida", label: "Exceso de comida (min)" },
+  { value: "horas_netas", label: "Horas netas trabajadas" },
   { value: "entrada", label: "Hora entrada" },
   { value: "salida", label: "Hora salida" },
   { value: "sucursal", label: "Sucursal / Obra" },
